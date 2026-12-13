@@ -1,4 +1,4 @@
-"""Client picks use existing profile, admission, library and tree contracts without browser delays."""
+"""Client picks use a profile's API key, and its library and tree contracts, without browser delays."""
 
 from __future__ import annotations
 
@@ -8,10 +8,15 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from matinee.keys import Keys
 from matinee.store import Settings, Store
 from matinee.web.theatre import LIVE_TTL
 from test_admission import WORD, client_of, make_app
 from test_web_library import make_world
+
+
+def key_for(store: Store, profile_id: int, token: str) -> str:
+    return Keys(store).make(profile_id, "Client", [token])[1]
 
 
 @pytest.fixture
@@ -19,32 +24,32 @@ def client_world(tmp_path: Path) -> tuple[TestClient, Any, Any, Store, str, int]
     client, library, clock, _ = make_world(tmp_path)
     store = Store(tmp_path / "store.sqlite")
     profile, token = store.create("Household", None, [])
-    client.headers["Authorization"] = f"Bearer {token}"
+    client.headers["Authorization"] = f"Bearer {key_for(store, profile.id, token)}"
     return client, library, clock, store, token, profile.id
 
 
 @pytest.mark.parametrize("operation", ["choices", "pick"])
-def test_requires_profile_token_even_without_door_word(client_world: Any, operation: str) -> None:
+def test_requires_api_key_even_without_door_word(client_world: Any, operation: str) -> None:
     client, library, _, _, token, _ = client_world
+    key = client.headers["Authorization"].removeprefix("Bearer ")
     library.calls.clear()
-    for authorization in ("", "Bearer " + "x" * 43, "Basic " + token):
+    for authorization in ("", "Bearer " + "x" * 43, "Basic " + key, "Bearer " + token):
         response = client.post(f"/api/client/{operation}", json={}, headers={"Authorization": authorization})
         assert response.status_code == 401
         assert response.json()["error"] == "unauthorized"
     assert library.calls == []
 
 
-def test_profile_token_never_bypasses_door_admission(tmp_path: Path) -> None:
+def test_api_key_admits_the_client_api_and_never_the_website(tmp_path: Path) -> None:
     client = client_of(make_app(tmp_path))
     store = Store(tmp_path / "matinee.sqlite")
-    _, token = store.create("Household", None, [])
-    client.headers["Authorization"] = f"Bearer {token}"
-    for operation in ("choices", "pick"):
-        assert client.post(f"/api/client/{operation}", json={}).json()["error"] == "not_admitted"
-    client.post("/api/admission", json={"word": WORD})
+    profile, token = store.create("Household", None, [])
+    client.headers["Authorization"] = f"Bearer {key_for(store, profile.id, token)}"
     assert client.post("/api/client/choices", json={}).status_code == 200
     assert client.post("/api/client/pick", json={}).status_code == 200
-    # Admission alone does not confer profile access.
+    assert client.get("/api/door").json()["error"] == "not_admitted"
+    # Door admission alone confers no profile access.
+    client.post("/api/admission", json={"word": WORD})
     del client.headers["Authorization"]
     assert client.post("/api/client/choices", json={}).json()["error"] == "unauthorized"
 
@@ -74,7 +79,7 @@ def test_choices_early_pick_another_and_year_refinement(client_world: Any) -> No
     assert refined["pool_count"] == 6 and refined["source"] == "held"
     changed = client.post("/api/client/pick", json={"tree": "west", "year_min": 2005}).json()
     assert changed["film"]["year"] >= 2005 and changed["answers"] == []
-    assert token not in str(picked)
+    assert token not in str(picked) and client.headers["Authorization"][7:] not in str(picked)
 
 
 @pytest.mark.parametrize(
@@ -156,7 +161,7 @@ def test_profile_rating_floor_controls_client_pool(tmp_path: Path) -> None:
     store = Store(tmp_path / "store.sqlite")
     profile, token = store.create("Household", None, [])
     store.set_settings(profile.id, Settings(floor="above_middle"), frozenset(), [token])
-    client.headers["Authorization"] = f"Bearer {token}"
+    client.headers["Authorization"] = f"Bearer {key_for(store, profile.id, token)}"
     result = client.post("/api/client/choices", json={}).json()
     assert result["profile"]["floor"] == "above_middle"
     assert result["pool_count"] == 16  # best 15 of 39 ranked films plus the unranked live-only film
@@ -169,8 +174,8 @@ def test_unchecked_content_remains_visible_and_attributed(tmp_path: Path) -> Non
 
     client = site_with(tmp_path, None, ScriptedDtdd({}))
     store = Store(tmp_path / "s.sqlite")
-    _, token = store.create("Household", None, [153])
-    client.headers["Authorization"] = f"Bearer {token}"
+    profile, token = store.create("Household", None, [153])
+    client.headers["Authorization"] = f"Bearer {key_for(store, profile.id, token)}"
     result = client.post("/api/client/pick", json={}).json()
     assert result["film"] is not None
     assert any("couldn't check" in warning for warning in result["warnings"])

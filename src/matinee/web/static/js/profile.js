@@ -1,7 +1,8 @@
 // My profile: the viewer's own page. A full page over the theatre, which stays as the viewer left it, with its own
 // entry in the browser's history: "‹ Back to picking", the browser's back and Escape all return to the picker where
-// it stood. It holds four parts, in order: "How I pick films for you", "Films you've rated", "Films you've hidden"
-// and "Films I've picked for you"; each part brings its own body (`parts`), and until then shows its empty line.
+// it stood. It holds five parts, in order: "How I pick films for you", "Films you've rated", "Films you've hidden",
+// "Films I've picked for you" and "API keys"; each part brings its own body (`parts`), and until then shows its empty
+// line.
 // Beside them a pinned menu (on a phone, the page's head and a jump bar pinned to the top) holds "‹ Back to
 // picking", the avatar, which changes it, the name, which renames, a jump to each part with its count, "Switch
 // profiles" and "Delete this profile". Everything on the page is the viewer's own; nothing sets or changes a PIN.
@@ -11,7 +12,7 @@ import { h, isPhone, sentenceCase } from "./dom.js";
 import { cornerMark } from "./flight.js";
 import { avatarChoices, mark } from "./mark.js";
 
-// The four parts. `jump` names a part in the menu and `short` on a phone's jump bar; `phoneMeta` is the heading's
+// The five parts. `jump` names a part in the menu and `short` on a phone's jump bar; `phoneMeta` is the heading's
 // side line on a phone, where it differs; `note` is a line beneath the heading; `count` reads its count from the viewer's records, where the part shows one.
 export const PARTS = [
   { id: "tailor", jump: "How I pick for you", short: "How I pick", title: "How I pick films for you", meta: "Changes apply from your next pick", empty: null },
@@ -45,6 +46,7 @@ export const PARTS = [
     empty: "No picks yet. Once I pick something for you, it shows up here.",
     count: (mine) => mine.runs.length,
   },
+  { id: "keys", jump: "API keys", short: "Keys", title: "API keys", meta: "For apps that pick films as you", empty: null },
 ];
 
 const HINT = "Tap your picture or name to change it";
@@ -260,7 +262,7 @@ function deleter(viewer, actions) {
   return holder;
 }
 
-// The page's frame: the corner mark and the curtains behind, the menu, and the four parts' headings.
+// The page's frame: the corner mark and the curtains behind, the menu, and the parts' headings.
 function frame({ viewer, avatars, actions, phone }) {
   const back = h("button", { class: "action gold back-to-picking", type: "button", onclick: () => history.back() }, "‹ Back to picking");
   const switcher = h("button", { class: "action cream", type: "button", onclick: () => leave(actions.switchProfiles) }, "Switch profiles");

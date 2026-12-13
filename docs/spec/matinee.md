@@ -74,8 +74,9 @@ contract is listed under [Known gaps](#known-gaps).
    Matinee's store. None of it reaches a media server.
 5. **Authenticated clients and no viewer CLI.** The website keeps its own HTTP
    routes. The [client API](../client-api.md) exposes choices and one pick through
-   the same engine to authorized clients. It requires a profile token and normal
-   door admission, defaults to held films, and never silently widens that source.
+   the same engine to authorized clients. It requires a profile's API key, which
+   stands in for door admission on those routes alone, defaults to held films,
+   and never silently widens that source.
    The API adds no playback or conversation state. The command-line tools serve
    the installation operator: the nightly rebuild, tree checker and notes tool. The reference builder
    and the genome builder are for whoever maintains Matinee.
@@ -1261,7 +1262,8 @@ picks nothing until it opens or makes a profile.
 - **Deleting a profile.** A device holding a profile may delete it, with no
   PIN asked, as it opens it with none. The profile and everything it keeps go,
   on every device: its topics, settings and welcome mark, its ratings and short
-  reviews, its hidden films, its history and every device token issued for it.
+  reviews, its hidden films, its history, every device token issued for it and
+  its API keys.
   Its shared ratings vanish from every other profile at once. Its notes stay
   (section 10).
   The deleting device's cookie keeps its other tokens and drops this one. A
@@ -1289,7 +1291,7 @@ picks nothing until it opens or makes a profile.
 ### 7.1 The store file
 
 The store is one SQLite file, `matinee.sqlite`, in the state directory. It
-records its shape in SQLite's `user_version`; the current shape is **2**. A file
+records its shape in SQLite's `user_version`; the current shape is **3**. A file
 from before shapes were recorded reads 0 and holds profiles, tokens, notes (in a
 table named `feedback`) and personal corrections. Shape 1 holds profiles, tokens
 and notes. Shape 2 adds each profile's tailoring settings and welcome mark
@@ -1297,7 +1299,8 @@ and notes. Shape 2 adds each profile's tailoring settings and welcome mark
 `ratings` (7.4), `hidden` (7.5), and `runs` with their films, `run_films` (7.6).
 Each of their rows goes with its profile when the profile is deleted. Shape
 2's `notes` table lets a note name no sort choice and mark the film's tags as wrong
-(section 10).
+(section 10). Shape 3 adds `api_keys`, each profile's API keys (section 7.7),
+whose rows go with their profile.
 
 - A missing or empty file is made at the current shape.
 - Each profile row keeps an `exclusions` column from when Matinee had
@@ -1319,9 +1322,11 @@ Each of their rows goes with its profile when the profile is deleted. Shape
   no ratings, hidden films or history. The notes move to a new `notes` table,
   each under its own id, where a note may name no sort choice and may say the
   film's tags are wrong (section 10); none arrives saying so.
+- From shape 2 every profile arrives with no API keys.
 - Before its first change to an older file, the upgrade copies the file as it
   stood to a new file beside it, named
-  `matinee.sqlite.before-shape-2-<UTC time>`. The copy is written under the
+  `matinee.sqlite.before-shape-<shape>-<UTC time>`, the shape being the one it
+  upgrades to. The copy is written under the
   working name `matinee.sqlite.copying` and takes its kept name only once it is
   whole, so a copy cut short by a crash or a full disk never passes for one.
   Nothing ever overwrites the kept copy, and a later start on the upgraded file
@@ -1362,7 +1367,9 @@ request never answers, so no half-done screen is drawn first.
   stops the start.
 - **Changing the word or the mode** ends every admission.
 - **A profile token never admits a device.** A device that held a profile
-  before the word was set gives the word once, like any other.
+  before the word was set gives the word once, like any other. The client API
+  (`/api/client/`) stands outside the door: its API key (section 7.7) is its
+  whole authorization, and admits nothing else.
 - **Matching.** In relaxed mode (the default) both words are NFKC-normalised,
   case-folded and stripped of everything but letters and digits, and they may
   differ by at most one insertion, deletion or substitution. In strict mode the
@@ -1529,6 +1536,26 @@ Matinee only through a note the viewer sends, and no log line carries it.
   latest film's. A film that has left the film table is not shown, and a run
   left with no film is not shown either. The page sets every day in the
   viewer's own time zone.
+
+### 7.7 API keys
+
+A profile's API keys let a client, such as a voice assistant, use the
+[client API](../client-api.md) as that profile. Only a device holding the
+profile lists, makes or revokes them, from My profile (section 12).
+
+- **A key** is `mat_` and 32 random bytes, URL-safe. It is in the reply that
+  makes it and in no other reply; the store keeps only its SHA-256 digest, so
+  neither Matinee nor a copy of the store can show it again.
+- **Each key** has a name (the rules of a profile's name), when it was made,
+  and when a client last used it. A profile holds at most **10** keys; an
+  eleventh is refused (`too_many_keys`, 409).
+- **Revoking** a key deletes it. The client's next request with it is refused
+  (`401 unauthorized`). Deleting the profile deletes its keys.
+- **What a key may do.** A key authorizes only `/api/client/` routes, where it
+  stands in for door admission, and reads its own profile's settings, ratings
+  and hidden films there. It never writes to the profile, never opens a
+  profile route or the website, and never reads another profile's records. A
+  device token never authorizes the client API.
 
 ## 8. DoesTheDogDie topics
 
@@ -1826,6 +1853,10 @@ would hand one device's profiles to another.
 | DELETE | `/api/profiles/{id}/hidden/{tmdb}?run=` | bring a hidden film back; "Undo" on the pick names its `run` |
 | POST | `/api/profiles/{id}/runs/{run}/films` | keep a film a held profile's run showed, with the walk that reached it (section 7.6) |
 | GET | `/api/profiles/{id}/runs` | a held profile's kept runs, newest first |
+| GET | `/api/profiles/{id}/keys` | a held profile's API keys, oldest first, never their secrets (section 7.7) |
+| POST | `/api/profiles/{id}/keys` | make a named API key for a held profile; the reply carries its secret, which no other reply does |
+| DELETE | `/api/profiles/{id}/keys/{key}` | revoke one of a held profile's API keys |
+| POST | `/api/client/choices`, `/api/client/pick` | the [client API](../client-api.md), authorized by an API key alone |
 | GET | `/api/topics` | DoesTheDogDie's topic list, with its credit; only with a DoesTheDogDie key |
 | GET | `/api/quips` | the pick's lines and their caps (section 2.7) |
 | POST | `/api/first` | the source question while it is asked and no `source` is sent (`source`), the first question for this viewer within the source, the pool behind it, and whether this viewer's picks are checked against DoesTheDogDie (`checked`); `fallback` while a `held` or `new` answer cannot be kept (section 2.0); `unsettled` when a profile's settings leave no door (section 6); `narrowed`, whether a profile's settings or hidden films cut the pool |
@@ -2080,7 +2111,7 @@ the film information area on both desktop and phone.
 | A tailoring step (at the door, or in the theatre after the welcome) | From 960 px wide, the line, the explanation and the actions in a left column, the answers in the right, as the picker; narrower, one column: the line, the explanation, the answers, then the actions | One column under the marquee's lit strip (at the door) or the top bar (in the theatre): the line, the explanation, the answers, the actions |
 | The questions | The line hangs from the top, three lines reserved, letterboxes beneath it | The line hangs from the top; letterboxes at the foot of the screen |
 | The pick | The left column hangs from the top: the line, then the rank, the language line, the household's line and the tags, then the note revealing a turned-away film where there is one, then the poster as the link to the film's page, its strip on its foot. The actions sit in the foot bar: "‹ Back", "Something wrong?" and "Rate it" at its left, `Show me another` at its exact centre with "Hide film" beside it on its right, DoesTheDogDie's credit at its right end when the line names one of its topics | The showing scrolls above a fixed foot: the poster with its strip, then the title and year, the rank, the language line, the household's line, the tags and the synopsis. The foot holds the line, then, at its foot, `Show me another` and "Hide film" in one row and "‹ Back", "Something wrong?" and "Rate it" in the next, with overflow scrolling inside it |
-| My profile | The pinned menu in a column at the left, the four parts beside it; from 601 to 900 px wide the menu takes its own row above the parts | The page's head (the picture, the name and the ways out), a jump bar pinned to the top of the screen, then the parts |
+| My profile | The pinned menu in a column at the left, the five parts beside it; from 601 to 900 px wide the menu takes its own row above the parts | The page's head (the picture, the name and the ways out), a jump bar pinned to the top of the screen, then the parts |
 
 ### Screen behaviour
 
@@ -2434,13 +2465,13 @@ the film information area on both desktop and phone.
     the screen) and holds, from the top: "‹ Back to picking"; the viewer's
     picture; their name; one jump to each part, labelled shorter than the part's
     heading ("How I pick for you", "Your
-    ratings", "Hidden films", "Past picks"), the last three with their counts
-    (ratings, hidden films, runs kept); "Switch profiles"; and "Delete this
+    ratings", "Hidden films", "Past picks", "API keys"), the middle three with
+    their counts (ratings, hidden films, runs kept); "Switch profiles"; and "Delete this
     profile", in rose, at its foot. On a phone "‹ Back to picking" stands
     beside the corner mark, the page's head holds the picture, the name,
     "Switch profiles" and "Delete this profile", and a jump bar is pinned to the
     top of the screen (the phone's labels are shorter again: "How I pick",
-    "Ratings" and "Hidden" with their counts, "Past picks" without). Each jump
+    "Ratings" and "Hidden" with their counts, "Past picks" and "Keys" without). Each jump
     scrolls to its part.
   - **The picture** opens the fifteen avatars and "Just my initials" in a row
     of their own beneath the picture and the name. A tap saves the choice, the
@@ -2471,9 +2502,9 @@ the film information area on both desktop and phone.
     beneath its heading, "Your ratings stay in Matinee for now. We're
     exploring syncing them with services like Trakt in the near future.",
     which no other surface carries; "Films you've hidden" ("I won't pick these
-    until the date under each one"); and "Films I've picked for you" ("Your
+    until the date under each one"); "Films I've picked for you" ("Your
     last 50 picks, by day. Open a day to see the films.", or "Last 50 picks" on
-    a phone). A part with nothing in it says so: "Nothing rated yet. After a
+    a phone); and "API keys" ("For apps that pick films as you"). A part with nothing in it says so: "Nothing rated yet. After a
     film, tap Rate it and it lands here.", "Nothing hidden. Hide a film from
     its pick and it waits here until it comes back." and "No picks yet. Once I
     pick something for you, it shows up here." A part whose records cannot be
@@ -2549,6 +2580,20 @@ the film information area on both desktop and phone.
   it off the part; the count follows and the focus moves to the next film's
   "Bring back", or to the part's heading when none is left, where the empty
   line returns. A refusal says why.
+- **API keys** lists the profile's keys for the [client API](../client-api.md)
+  under "A key lets an app, like a voice assistant, pick films as you. It
+  follows your settings and hidden films, and changes nothing.", oldest first:
+  each key's name, "Made <date> · last used <date>" (or "never used") and a
+  rose "Revoke", which asks in place ("Apps using this key stop working at
+  once.", "Yes, revoke it", "No, keep it"), below the name when the row is too
+  narrow to hold both. While the part is open and the page is in view, each
+  key's "last used" catches up every 10 seconds. With none it says "No keys yet."
+  Beneath, a field named "Name it, like Voice assistant" and a gold "Make a
+  key". A key just made shows once, in a gold-ruled box: "Copy this key now. I
+  won't show it again.", the key in a read-only field, selected, a gold "Copy"
+  (the clipboard where the browser allows it, else the selection; "Copied to your
+  clipboard." or "Select the key and copy it.") and a cream "Done", which closes the box. The
+  key is never shown again (section 7.7).
 - **Films I've picked for you** stands the kept runs on one shelf per day, in
   the viewer's own time zone, newest first. The newest day is open and every
   earlier day folded. A day's head names the day ("Tuesday 14 October"), counts
@@ -3594,6 +3639,10 @@ describing it wrongly, never by naming something gone.
 - `src/matinee/store.py::Store._issue` (token pruning)
 - `src/matinee/store.py::Store.create` (a profile made now has seen the welcome)
 - `src/matinee/store.py::Store.holding`
+- `src/matinee/store.py::Store.use_key` / `KeyPass` / `key_digest` (an API key's lookup; a key reads, never writes)
+- `src/matinee/keys.py::Keys` / `MAX_KEYS` (a profile's API keys: listed, made once, revoked)
+- `src/matinee/web/mine.py::add_key_routes` / `MadeKeyOut`
+- `src/matinee/web/static/js/keys.js::keysPart` / `SHOWN_ONCE`
 - `src/matinee/store.py::Store.everyone` (every profile, sorted by name)
 - `src/matinee/store.py::Store._held` / `_issued` (the token check inside the write's transaction)
 - `src/matinee/store.py::Store.writing` / `reading` (a profile's own records opened only for a device holding it)

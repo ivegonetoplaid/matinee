@@ -26,6 +26,7 @@ from starlette.types import Lifespan
 
 from matinee.dtdd import Dtdd
 from matinee.engine import EngineError
+from matinee.keys import Keys
 from matinee.library import Image, ImageKind, LibraryError
 from matinee.pick import DeviceCap, Picker
 from matinee.progress import read_status
@@ -60,7 +61,7 @@ from matinee.web.common import (
 )
 from matinee.web.config import Config, ImageSource
 from matinee.web.logbook import SERVER_NAMES, Quiet, StateLog
-from matinee.web.mine import add_hide_routes, add_rating_routes, add_run_routes, add_settings_routes
+from matinee.web.mine import add_hide_routes, add_key_routes, add_rating_routes, add_run_routes, add_settings_routes
 from matinee.web.seerr import SeerrCheck
 from matinee.web.setup import BROKEN, SEERR_AWAY, SetupNote, library_away, note, rebuild_lines
 from matinee.web.theatre import UNUSABLE, NothingToShow, Theatre
@@ -179,7 +180,15 @@ def add_error_handlers(app: FastAPI, clock: Callable[[], float]) -> None:
 
     @app.exception_handler(StoreError)
     def refused(_request: Request, exc: StoreError) -> JSONResponse:
-        statuses = {"name_taken": 409, "full": 409, "no_profile": 404, "not_held": 403, "wrong_pin": 401, "locked": 423}
+        statuses = {
+            "name_taken": 409,
+            "full": 409,
+            "too_many_keys": 409,
+            "no_profile": 404,
+            "not_held": 403,
+            "wrong_pin": 401,
+            "locked": 423,
+        }
         status = statuses.get(exc.code, 400)
         minutes = max(1, round((exc.until - clock()) / 60)) if isinstance(exc, Locked) else 0
         body = {"error": "profile", "code": exc.code, "message": PROFILE_LINES[exc.code].format(minutes=minutes)}
@@ -415,8 +424,9 @@ class WordIn(BaseModel):
 
 
 def open_before_admission(path: str) -> bool:
-    """The page, its static files (the locked door's art among them) and the word check; nothing else."""
-    return path in ("/", "/api/admission") or path.startswith("/static/")
+    """The page, its static files (the locked door's art among them), the word check, and the client API, whose API
+    key is its whole authorization (`matinee.web.client`); nothing else."""
+    return path in ("/", "/api/admission") or path.startswith(("/static/", "/api/client/"))
 
 
 def add_admission(app: FastAPI, admission: Admission, greeting: str, clock: Callable[[], float], delay: float) -> None:
@@ -632,5 +642,6 @@ def create_app(
     add_hide_routes(app, theatre, records)
     add_run_routes(app, theatre, records)
     add_settings_routes(app, theatre, store)
+    add_key_routes(app, Keys(store))
     app.state.config = config
     return app

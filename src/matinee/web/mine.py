@@ -1,5 +1,5 @@
-"""Routes for what a profile keeps of its own: its ratings and their short reviews, its hidden films, its runs, and
-its tailoring settings and welcome mark; and the languages the film table holds.
+"""Routes for what a profile keeps of its own: its ratings and their short reviews, its hidden films, its runs, its
+tailoring settings and welcome mark, and its API keys; and the languages the film table holds.
 
 Every route here answers only a device holding the profile, checked by the
 store in the same transaction as any write; any other device is refused as
@@ -13,6 +13,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from matinee.keys import ApiKey, Keys
 from matinee.languages import held
 from matinee.records import Hidden, Mark, Rating, Records, Run, Shared, Walk
 from matinee.store import Profile, Settings, Store
@@ -335,3 +336,52 @@ def add_settings_routes(app: FastAPI, theatre: Theatre, store: Store) -> None:
     def welcomed(profile_id: int, request: Request) -> SettingsOut:
         """Mark the held profile as having seen this feature's welcome."""
         return settings_out(store.welcome(profile_id, device_tokens(request)))
+
+
+class KeyIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(max_length=80)
+
+
+class KeyOut(BaseModel):
+    """An API key as the profile's page lists it: never its secret."""
+
+    id: int
+    name: str
+    created_at: str
+    last_used_at: str | None
+
+
+class MadeKeyOut(KeyOut):
+    """A key just made, with its secret: the only reply that ever carries it."""
+
+    key: str
+
+
+class Revoked(BaseModel):
+    id: int
+    revoked: bool
+
+
+def key_out(k: ApiKey) -> KeyOut:
+    return KeyOut(id=k.id, name=k.name, created_at=k.created_at, last_used_at=k.last_used_at)
+
+
+def add_key_routes(app: FastAPI, keys: Keys) -> None:
+    @app.get("/api/profiles/{profile_id}/keys")
+    def listed(profile_id: int, request: Request) -> list[KeyOut]:
+        """The held profile's API keys, oldest first, without their secrets."""
+        return [key_out(k) for k in keys.listed(profile_id, device_tokens(request))]
+
+    @app.post("/api/profiles/{profile_id}/keys")
+    def make(profile_id: int, body: KeyIn, request: Request) -> MadeKeyOut:
+        """A new named API key for the held profile; its secret is in this reply and in no other."""
+        made, secret = keys.make(profile_id, body.name, device_tokens(request))
+        return MadeKeyOut(**key_out(made).model_dump(), key=secret)
+
+    @app.delete("/api/profiles/{profile_id}/keys/{key_id}")
+    def revoke(profile_id: int, key_id: int, request: Request) -> Revoked:
+        """Revoke one of the held profile's keys; a client using it is refused from its next request."""
+        if not keys.revoke(profile_id, key_id, device_tokens(request)):
+            raise HTTPException(status_code=404, detail="not_found")
+        return Revoked(id=key_id, revoked=True)

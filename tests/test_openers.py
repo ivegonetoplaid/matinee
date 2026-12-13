@@ -61,6 +61,7 @@ NOT_SPOKEN = {
     "PIN, four digits",
     "Search, like spiders or needles",  # a field's placeholder
     "Yes, delete it",
+    "Yes, revoke it",
     "No, keep it",
     "None, keep them coming",
     "Yes, let's do it",
