@@ -2585,7 +2585,8 @@ the film information area on both desktop and phone.
   follows your settings and hidden films, and changes nothing.", oldest first:
   each key's name, "Made <date> · last used <date>" (or "never used") and a
   rose "Revoke", which asks in place ("Apps using this key stop working at
-  once.", "Yes, revoke it", "No, keep it"). With none it says "No keys yet."
+  once.", "Yes, revoke it", "No, keep it"), below the name when the row is too
+  narrow to hold both. With none it says "No keys yet."
   Beneath, a field named "Name it, like Voice assistant" and a gold "Make a
   key". A key just made shows once, in a gold-ruled box: "Copy this key now. I
   won't show it again.", the key in a read-only field, selected, a gold "Copy"
