@@ -633,7 +633,10 @@ def create_app(
     if config.server is not None:
         server = SERVER_NAMES[config.server.kind]
     records = Records(store)
-    add_client_routes(app, ClientService(theatre, store, records, picker, topics_on))
+    client = ClientService(
+        theatre, store, records, picker, topics_on, tags, lambda tmdb: film_synopsis(theatre, held(theatre, tmdb), tmdb)
+    )
+    add_client_routes(app, client)
     add_viewing_routes(app, theatre, store, records, topics_on, server, seerr)
     add_pick_routes(app, theatre, store, records, picker, topics_on, server, seerr)
     add_note_routes(app, theatre, store, records)
