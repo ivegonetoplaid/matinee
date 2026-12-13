@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from matinee.keys import Keys
+from matinee.records import Records
 from matinee.store import Settings, Store
 from matinee.web.theatre import LIVE_TTL
 from test_admission import WORD, client_of, make_app
@@ -180,3 +181,31 @@ def test_unchecked_content_remains_visible_and_attributed(tmp_path: Path) -> Non
     assert result["film"] is not None
     assert any("couldn't check" in warning for warning in result["warnings"])
     assert result["credits"] == [{"text": "Powered by DoesTheDogDie.com", "url": "https://www.doesthedogdie.com"}]
+
+
+def test_film_list_is_the_pool_a_pick_draws_from_after_the_profiles_settings(tmp_path: Path) -> None:
+    client, _, _, _ = make_world(tmp_path, scores={t: float(t) for t in range(1, 40)})
+    store = Store(tmp_path / "store.sqlite")
+    profile, token = store.create("Household", None, [])
+    store.set_settings(profile.id, Settings(floor="above_middle"), frozenset(), [token])
+    Records(store).hide(profile.id, 30, "good", [token])
+    client.headers["Authorization"] = f"Bearer {key_for(store, profile.id, token)}"
+    listed = client.post("/api/client/films", json={"seen": [39], "limit": 5}).json()
+    # The best 15 of 39 ranked films and the unranked live-only film, less the hidden film and the one already seen.
+    assert listed["total"] == listed["available_count"] == 14
+    assert [f["tmdb"] for f in listed["films"]] == [38, 37, 36, 35, 34]  # best regarded first
+    film = listed["films"][0]
+    assert film["synopsis"] == "TMDB says 38." and film["in_library"] is True and film["year"] is not None
+    rest = client.post("/api/client/films", json={"seen": [39], "offset": 5, "limit": 200}).json()
+    every = [f["tmdb"] for f in listed["films"] + rest["films"]]
+    assert sorted(every) == sorted({*range(25, 39), 99} - {30})
+    assert rest["films"][-1]["tmdb"] == 99  # no rating sorts last
+    assert listed["content_checked"] is False
+    bounded = client.post("/api/client/films", json={"year_max": 1990}).json()
+    assert all(f["year"] <= 1990 for f in bounded["films"]) and bounded["total"] < 15
+    assert client.post("/api/client/films", json={"limit": 201}).status_code == 422
+
+
+def test_pick_carries_the_websites_synopsis(client_world: Any) -> None:
+    picked = client_world[0].post("/api/client/pick", json={}).json()["film"]
+    assert picked["synopsis"] == "A stranger rides into town."  # the library's own, as the film card shows

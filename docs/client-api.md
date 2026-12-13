@@ -37,7 +37,8 @@ network. Disable client redirects so the key cannot reach another host.
 
 ## Requests
 
-Send JSON to `POST /api/client/choices` or `POST /api/client/pick`:
+Send JSON to `POST /api/client/choices`, `POST /api/client/films` or
+`POST /api/client/pick`:
 
 ```json
 {
@@ -85,7 +86,7 @@ can continue with films outside the library.
 
 ## Responses
 
-Both operations return the supplied constraints plus:
+Every operation returns the supplied constraints plus:
 
 - `profile`: its `id`, `name` and configured `floor`.
 - `pool_count`: films matching the constraints before `seen` or content checks.
@@ -95,8 +96,33 @@ Both operations return the supplied constraints plus:
   and `count`. Counts include release bounds. Labels use canonical filter terms
   where available instead of the website's theatrical prose.
 
-A pick also returns `film` as `{tmdb, title, year}`, or `null` when nothing can be
-selected. It returns `warnings` and `excluded`, the identifiers rejected by the
+### Films
+
+`/api/client/films` lists every film a pick could draw from: the constraints
+and the profile's settings applied, less `seen`, and, where the answers ask for
+better-rated films, the better-rated half, as a pick draws. It takes the same
+body plus `limit` (1 to 200, default 50) and `offset` (default 0), and returns
+`total`, the count of every listed film, beside `limit`, `offset` and that page
+of `films`, best regarded first: films with at least 200 TMDB votes by audience
+rating, then the little-known ones by rating, then films with no rating. Page through with `offset` until it reaches `total`.
+
+Each film is `{tmdb, title, year, runtime_min, synopsis, genres, tags,
+in_library}`. `synopsis` is TMDB's, as the film table keeps it; the list reads
+no media server. `tags` holds up to four genome words, strongest first, and is
+empty for a film the genome does not cover. `in_library` is false for a film
+from `source: "new"`, which a client may request elsewhere, such as in Seerr.
+
+The list is never checked against the profile's content topics: those checks
+look each film up and run only on a pick. Every list returns
+`content_checked: false`, and `warnings` says so when the profile has topics.
+A client that offers a listed film to a person with topics must say that it is
+unchecked. `warnings` also notes a stale film table.
+
+### Picks
+
+A pick also returns `film`, shaped as a listed film, or `null` when nothing can be
+selected. Its `synopsis` is the one the website shows: the library's own for a
+film it holds, else TMDB's. It returns `warnings` and `excluded`, the identifiers rejected by the
 profile's content checks during this pick. Preserve the title and year for any
 separately authorized playback handoff. Counts are not promises that content
 checks will allow a film: those checks run only at selection time.

@@ -73,7 +73,8 @@ contract is listed under [Known gaps](#known-gaps).
    reviews, its hidden films and its history, and viewers' notes live in
    Matinee's store. None of it reaches a media server.
 5. **Authenticated clients and no viewer CLI.** The website keeps its own HTTP
-   routes. The [client API](../client-api.md) exposes choices and one pick through
+   routes. The [client API](../client-api.md) exposes choices, the list of films a
+   pick would draw from, and one pick through
    the same engine to authorized clients. It requires a profile's API key, which
    stands in for door admission on those routes alone, defaults to held films,
    and never silently widens that source.
@@ -1856,7 +1857,7 @@ would hand one device's profiles to another.
 | GET | `/api/profiles/{id}/keys` | a held profile's API keys, oldest first, never their secrets (section 7.7) |
 | POST | `/api/profiles/{id}/keys` | make a named API key for a held profile; the reply carries its secret, which no other reply does |
 | DELETE | `/api/profiles/{id}/keys/{key}` | revoke one of a held profile's API keys |
-| POST | `/api/client/choices`, `/api/client/pick` | the [client API](../client-api.md), authorized by an API key alone |
+| POST | `/api/client/choices`, `/api/client/films`, `/api/client/pick` | the [client API](../client-api.md), authorized by an API key alone; `films` pages through every film a pick could draw from, with synopses, unchecked against DoesTheDogDie |
 | GET | `/api/topics` | DoesTheDogDie's topic list, with its credit; only with a DoesTheDogDie key |
 | GET | `/api/quips` | the pick's lines and their caps (section 2.7) |
 | POST | `/api/first` | the source question while it is asked and no `source` is sent (`source`), the first question for this viewer within the source, the pool behind it, and whether this viewer's picks are checked against DoesTheDogDie (`checked`); `fallback` while a `held` or `new` answer cannot be kept (section 2.0); `unsettled` when a profile's settings leave no door (section 6); `narrowed`, whether a profile's settings or hidden films cut the pool |
@@ -3639,6 +3640,7 @@ describing it wrongly, never by naming something gone.
 - `src/matinee/store.py::Store.holding`
 - `src/matinee/store.py::Store.use_key` / `KeyPass` / `key_digest` (an API key's lookup; a key reads, never writes)
 - `src/matinee/keys.py::Keys` / `MAX_KEYS` (a profile's API keys: listed, made once, revoked)
+- `src/matinee/web/client.py::ClientService.films` / `FilmsIn` / `ClientFilm` / `MAX_FILMS` (the client's film list)
 - `src/matinee/web/mine.py::add_key_routes` / `MadeKeyOut`
 - `src/matinee/web/static/js/keys.js::keysPart` / `SHOWN_ONCE`
 - `src/matinee/store.py::Store.everyone` (every profile, sorted by name)
