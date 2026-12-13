@@ -5647,10 +5647,12 @@ button.case {
   list-style: none;
 }
 
+/* The name keeps at least 200px: "Revoke" sits beside it, and the wider revoke question wraps below it when the row
+   cannot hold both. */
 .key-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
   align-items: center;
   padding: 14px 0;
   border-top: 1px solid color-mix(in srgb, var(--gold) 20%, transparent);
@@ -5660,8 +5662,13 @@ button.case {
   border-top: 0;
 }
 
+.key-words {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
 .key-row > .name-status {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
   text-align: left;
   color: var(--rose-vivid);
 }

@@ -8,6 +8,7 @@ import { h } from "./dom.js";
 export const KEYS_HELP = "A key lets an app, like a voice assistant, pick films as you. It follows your settings and hidden films, and changes nothing.";
 export const SHOWN_ONCE = "Copy this key now. I won't show it again.";
 const NONE = "No keys yet.";
+const FRESH_MS = 10_000;
 
 // A stored time as a date a person reads: "13 Dec 2026".
 export function when(iso, locale) {
@@ -72,7 +73,7 @@ function row(key, id, redraw) {
     ways.replaceChildren(h("div", { class: "delete-ask", role: "group", "aria-label": `Revoke ${key.name}?` }, h("p", { class: "key-ask" }, "Apps using this key stop working at once."), yes, no));
     no.focus();
   });
-  return h("li", { class: "key-row" }, h("div", { class: "key-words" }, h("p", { class: "key-name" }, key.name), h("p", { class: "key-meta" }, keyMeta(key))), ways, status);
+  return h("li", { class: "key-row", "data-key": key.id }, h("div", { class: "key-words" }, h("p", { class: "key-name" }, key.name), h("p", { class: "key-meta" }, keyMeta(key))), ways, status);
 }
 
 function maker(id, onMade) {
@@ -118,4 +119,16 @@ export async function keysPart(body, id) {
   };
   body.replaceChildren(h("p", { class: "set-help key-help" }, KEYS_HELP), list, shown, maker(id, made));
   await redraw();
+  // An app's first use can land while the page is open: each row's "never used" catches up in place, leaving an open
+  // revoke question and the focus as they are. Stops once My profile closes.
+  const ticker = setInterval(async () => {
+    if (!list.isConnected) return clearInterval(ticker);
+    if (document.hidden) return undefined;
+    const res = await get(`/api/profiles/${id}/keys`);
+    for (const k of res.ok ? res.data : []) {
+      const meta = list.querySelector(`[data-key="${k.id}"] .key-meta`);
+      if (meta) meta.textContent = keyMeta(k);
+    }
+    return undefined;
+  }, FRESH_MS);
 }
