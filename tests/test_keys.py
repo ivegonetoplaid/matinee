@@ -11,7 +11,7 @@ from matinee.store import KeyPass, Store, StoreError
 from test_web_library import make_world
 
 
-def browser_with_profile(tmp_path: Path, name: str = "Marvin") -> tuple[TestClient, int]:
+def browser_with_profile(tmp_path: Path, name: str = "Ada") -> tuple[TestClient, int]:
     client = make_world(tmp_path)[0]
     return client, client.post("/api/profiles", json={"name": name}).json()["id"]
 
@@ -59,17 +59,17 @@ def test_only_a_device_holding_the_profile_sees_or_revokes_its_keys(tmp_path: Pa
 
 
 def test_a_key_reads_only_its_own_profile(tmp_path: Path) -> None:
-    client, marvin = browser_with_profile(tmp_path)
+    client, ada = browser_with_profile(tmp_path)
     other = client.post("/api/profiles", json={"name": "Pat"}).json()["id"]
     client.put(f"/api/profiles/{other}/hidden/5", json={"length": "good"})
-    marvin_key = client.post(f"/api/profiles/{marvin}/keys", json={"name": "Voice"}).json()["key"]
-    seen = client.post("/api/client/choices", json={}, headers=bearer(marvin_key)).json()
+    ada_key = client.post(f"/api/profiles/{ada}/keys", json={"name": "Voice"}).json()["key"]
+    seen = client.post("/api/client/choices", json={}, headers=bearer(ada_key)).json()
     pat_key = client.post(f"/api/profiles/{other}/keys", json={"name": "Voice"}).json()["key"]
     pats = client.post("/api/client/choices", json={}, headers=bearer(pat_key)).json()
-    assert seen["profile"]["id"] == marvin and pats["profile"]["id"] == other
-    assert (seen["pool_count"], pats["pool_count"]) == (40, 39)  # Pat's hidden film stays Marvin's to see
+    assert seen["profile"]["id"] == ada and pats["profile"]["id"] == other
+    assert (seen["pool_count"], pats["pool_count"]) == (40, 39)  # Pat's hidden film stays Ada's to see
     store = Store(tmp_path / "store.sqlite")
-    with pytest.raises(StoreError) as refused, store.reading(other, KeyPass(marvin_key)):
+    with pytest.raises(StoreError) as refused, store.reading(other, KeyPass(ada_key)):
         pass
     assert refused.value.code == "not_held"
 
