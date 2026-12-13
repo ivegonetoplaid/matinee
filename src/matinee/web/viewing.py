@@ -36,7 +36,7 @@ from matinee.engine import (
 from matinee.languages import heard_only
 from matinee.pick import Pick, Picker, candidates
 from matinee.records import Records, clean_run
-from matinee.store import Note, Profile, Store
+from matinee.store import Note, Profile, Reader, Store
 from matinee.trees import Tree
 from matinee.web.common import COOKIE_AGE_S, Seat, device_tokens, optional_int, over_https, problem, seat
 from matinee.web.seerr import SeerrCheck
@@ -305,7 +305,7 @@ class Seating:
     records: Records
     cat: Catalog
 
-    def allowed(self, profile: Profile, tokens: Sequence[str]) -> Mask | None:
+    def allowed(self, profile: Profile, tokens: Reader) -> Mask | None:
         """The films the profile may be offered: not hidden, not rated at or below its rated-films setting, and in a
         ticked language; None when nothing narrows."""
         hidden = {h.tmdb for h in self.records.hidden(profile.id, tokens)}

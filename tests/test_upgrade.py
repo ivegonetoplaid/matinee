@@ -184,7 +184,7 @@ def test_an_old_store_loses_only_its_corrections(tmp_path: Path) -> None:
     assert rows(path, "SELECT * FROM profiles ORDER BY id") == [(*p, None, *DEFAULTS) for p in PROFILES]
     assert rows(path, "SELECT id, profile_id, tmdb, tree, kind, path, rushed, comment, at FROM notes") == NOTES
     tables = {r[0] for r in rows(path, "SELECT name FROM sqlite_master WHERE type = 'table'")}
-    assert tables == {"profiles", "notes", "tokens", *RECORD_TABLES}
+    assert tables == {"profiles", "notes", "tokens", "api_keys", *RECORD_TABLES}
     assert [p.name for p in store.holding([TOKEN]).values()] == ["Ada"]  # the device keeps its profile
 
 
@@ -232,7 +232,7 @@ def test_a_shape_1_store_keeps_every_profile_token_and_note_and_arrives_unwelcom
     assert rows(path, "SELECT profile_id FROM tokens") == [(1,)]
     assert [p.name for p in store.holding([TOKEN]).values()] == ["Ada"]
     tables = {r[0] for r in rows(path, "SELECT name FROM sqlite_master WHERE type = 'table'")}
-    assert tables == {"profiles", "notes", "tokens", *RECORD_TABLES}
+    assert tables == {"profiles", "notes", "tokens", "api_keys", *RECORD_TABLES}
 
 
 def test_a_shape_1_upgrade_keeps_a_copy_of_the_file_as_it_stood(tmp_path: Path) -> None:

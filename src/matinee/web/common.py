@@ -42,6 +42,7 @@ PROFILE_LINES = {
     "bad_run": "I lost track of this run. Start over and I'll keep up.",
     "bad_setting": "That isn't one of the choices.",
     "bad_language": "I don't have any films in that language.",
+    "too_many_keys": "That's ten keys already. Revoke one you no longer use first.",
 }
 
 

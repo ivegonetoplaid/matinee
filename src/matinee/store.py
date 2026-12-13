@@ -22,6 +22,10 @@ scrypt digest, never as typed. Five wrong PINs lock that profile against PIN
 entry for fifteen minutes; the lockout is keyed on the profile, never on a
 client address, because every request arrives through the same tunnel. The
 store holds at most `MAX_PROFILES` profiles.
+
+An API key (`matinee.keys`) is random, starts `KEY_PREFIX`, and is stored only
+as a SHA-256 digest. Presented as a `KeyPass`, it reads its own profile's
+records and never writes them; only device tokens write.
 """
 
 from __future__ import annotations
@@ -34,7 +38,7 @@ import sqlite3
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import closing, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -48,6 +52,8 @@ LOCKOUT_S = 15 * 60
 SCRYPT = {"n": 2**14, "r": 8, "p": 1, "dklen": 32}
 TOKEN_LIFE_S = 400 * 24 * 3600  # the cookie's own lifetime
 MAX_REASON = 300
+KEY_PREFIX = "mat_"
+KEY_LENGTH = len(KEY_PREFIX) + 43  # token_urlsafe(32)
 AVATARS = (
     "3d-glasses",
     "camera",
@@ -109,6 +115,17 @@ class FiledNote:
     reason: str | None
     ruling: str | None
     ruled_at: str | None
+
+
+@dataclass(frozen=True)
+class KeyPass:
+    """An API key a client presented: a read-only credential for the one profile it was made for."""
+
+    secret: str = field(repr=False)
+
+
+# What may read a profile's records: device tokens, or an API key made for that profile.
+Reader = Sequence[str] | KeyPass
 
 
 class StoreError(ValueError):
@@ -226,6 +243,11 @@ def _digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def key_digest(secret: str) -> str:
+    """An API key as the store keeps it: its SHA-256 digest."""
+    return _digest(secret)
+
+
 def _pin_digest(pin: str, salt: bytes) -> bytes:
     return hashlib.scrypt(pin.encode(), salt=salt, **SCRYPT)
 
@@ -317,6 +339,20 @@ class Store:
                     found[token] = self._profile(row)
         return found
 
+    def use_key(self, key: KeyPass) -> Profile | None:
+        """The profile an API key was made for, marking the key as used now; None for a key no profile holds."""
+        if not key.secret.startswith(KEY_PREFIX) or len(key.secret) != KEY_LENGTH:
+            return None
+        digest = key_digest(key.secret)
+        with closing(self._connect()) as db, db:
+            row = db.execute(
+                "SELECT p.* FROM api_keys k JOIN profiles p ON p.id = k.profile_id WHERE k.key_hash = ?", (digest,)
+            ).fetchone()
+            if row is None:
+                return None
+            db.execute("UPDATE api_keys SET last_used_at = ? WHERE key_hash = ?", (now(), digest))
+        return self._profile(row)
+
     def everyone(self) -> list[Profile]:
         """Every profile, sorted by name ignoring case."""
         with closing(self._connect()) as db:
@@ -324,11 +360,15 @@ class Store:
         return [self._profile(r) for r in rows]
 
     @staticmethod
-    def _issued(db: sqlite3.Connection, profile_id: int, tokens: Sequence[str]) -> sqlite3.Row | None:
-        """The profile, when one of these device tokens is issued for it; None otherwise."""
-        issued = {str(r[0]) for r in db.execute("SELECT token_hash FROM tokens WHERE profile_id = ?", (profile_id,))}
+    def _issued(db: sqlite3.Connection, profile_id: int, by: Reader) -> sqlite3.Row | None:
+        """The profile, when one of these device tokens, or this API key, is issued for it; None otherwise."""
+        if isinstance(by, KeyPass):
+            query, offered = "SELECT key_hash FROM api_keys WHERE profile_id = ?", {key_digest(by.secret)}
+        else:
+            query, offered = "SELECT token_hash FROM tokens WHERE profile_id = ?", {_digest(t) for t in by}
+        issued = {str(r[0]) for r in db.execute(query, (profile_id,))}
         held: sqlite3.Row | None = db.execute("SELECT * FROM profiles WHERE id = ?", (profile_id,)).fetchone()
-        if held is None or not issued & {_digest(t) for t in tokens}:
+        if held is None or not issued & offered:
             return None
         return held
 
@@ -355,9 +395,9 @@ class Store:
             yield db
 
     @contextmanager
-    def reading(self, profile_id: int, by: Sequence[str]) -> Iterator[sqlite3.Connection]:
-        """A connection that reads what a profile keeps, opened only for a profile one of the tokens `by` is issued
-        for."""
+    def reading(self, profile_id: int, by: Reader) -> Iterator[sqlite3.Connection]:
+        """A connection that reads what a profile keeps, opened only for a profile one of the tokens `by`, or the API
+        key `by`, is issued for."""
         with closing(self._connect()) as db:
             if self._issued(db, profile_id, by) is None:
                 raise StoreError("not_held", "this device holds no token for that profile")
@@ -505,8 +545,8 @@ class Store:
         return _filed(row)
 
     def delete(self, profile_id: int, by: Sequence[str]) -> Profile:
-        """Delete a profile `by` holds with everything it keeps: its settings, every device token issued for it, its
-        ratings, hidden films and runs. Its notes stay."""
+        """Delete a profile `by` holds with everything it keeps: its settings, every device token and API key issued
+        for it, its ratings, hidden films and runs. Its notes stay."""
         with closing(self._connect()) as db, db:
             row = self._held(db, profile_id, by)
             db.execute("DELETE FROM profiles WHERE id = ?", (profile_id,))

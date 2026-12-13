@@ -25,6 +25,7 @@ import { settingsPart } from "./settings.js";
 import { ALL_SET, WELCOME, WHATS_NEW, tailorSteps } from "./tailor.js";
 import { hiddenPart, hiddenUntil, ratedPart } from "./cases.js";
 import { shownPart } from "./shelves.js";
+import { keysPart } from "./keys.js";
 import { learnOffers, offers } from "./offers.js";
 
 const stage = document.getElementById("stage");
@@ -184,6 +185,7 @@ function myProfile(opener = null, at = null, then = null) {
           recount,
           onOpen: (f, opener) => openFilm(opener, f, hiddenUntil(f.until), keptWalk(f.tmdb, mine.runs)),
         }),
+      keys: (body) => keysPart(body, id),
     },
     actions: {
       saveAvatar: async (avatar) => {

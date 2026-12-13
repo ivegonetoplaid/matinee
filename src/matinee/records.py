@@ -45,7 +45,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, cast, get_args
 
-from matinee.store import Note, Store, StoreError, now, shown_avatar
+from matinee.store import Note, Reader, Store, StoreError, now, shown_avatar
 
 SOURCE = "matinee"
 MAX_RUNS = 50
@@ -279,7 +279,7 @@ class Records:
             for r in rows
         ]
 
-    def ratings(self, profile_id: int, by: Sequence[str]) -> list[Rating]:
+    def ratings(self, profile_id: int, by: Reader) -> list[Rating]:
         """Every rating the profile has made, newest first."""
         with self._store.reading(profile_id, by) as db:
             rows = db.execute(
@@ -310,7 +310,7 @@ class Records:
             mark_in_run(db, profile_id, run, tmdb, "undo")
         return gone > 0
 
-    def hidden(self, profile_id: int, by: Sequence[str]) -> list[Hidden]:
+    def hidden(self, profile_id: int, by: Reader) -> list[Hidden]:
         """The films the profile has hidden whose hide has not ended, newest hide first."""
         with self._store.reading(profile_id, by) as db:
             rows = db.execute(

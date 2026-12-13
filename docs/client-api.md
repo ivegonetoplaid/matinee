@@ -1,36 +1,39 @@
 # Client API
 
-Matinee exposes two stateless, authenticated HTTP operations. They call the same
-engine and picker as the website. They do not wait for browser animations and do
-not play films, change profiles, or manage another application's conversation.
+Matinee exposes stateless HTTP operations for clients other than its website,
+authorized by a profile's API key. They call the same engine and picker as the
+website. They do not wait for browser animations and do not play films, change
+profiles, or manage another application's conversation.
 The website keeps its existing routes and behavior.
 
 ## Authorization and setup
 
-Create or choose a dedicated profile in Matinee and configure its rating floor,
-languages and content exclusions there. Use an existing device token for that
-profile in the `Authorization: Bearer <profile-token>` header. The token selects
-the profile; callers cannot name a different profile in the request.
+1. Create or choose a dedicated profile in Matinee, and set its rating floor,
+   languages and content exclusions there. The client acts as that profile.
+2. Open the profile's page (My profile) and find **API keys**. Name the key
+   after the client, such as "Voice assistant", and choose **Make a key**.
+3. Copy the key, which starts `mat_`, straight into the client's secret store.
+   Matinee shows it once and keeps only a digest of it, so it cannot show it
+   again. A lost key is revoked and replaced, never recovered.
 
-When Matinee has a door word, requests also need the existing `matinee_admit`
-admission cookie. A profile token never admits a device. Missing or expired door
-admission produces `401 not_admitted`; a missing or invalid profile token produces
-`401 unauthorized`. Turning off the door word does not remove profile-token
-authorization from the client API.
+Send the key on every request as `Authorization: Bearer <key>`. The key selects
+the profile; a request cannot name another one. A missing, unknown or revoked
+key produces `401 unauthorized`.
 
-An operator can obtain the existing credentials from a browser already admitted
-and holding the profile, using its storage inspector. `matinee_tokens` holds
-profile device tokens; `matinee_admit` holds door admission. Transfer only the
-chosen profile's token and the admission cookie into the client's secret store.
-Do not paste them into chats, URLs, source files or logs. This API adds no token
-issuance, login, credential storage or permission-management endpoint. A profile
-token also authorizes existing profile operations when used as a browser token;
-entrust it only to a client allowed to hold that profile. Deleting the profile
-revokes its tokens. Door admission retains the website's expiration policy.
+The client API stands outside the door word: the key is its whole
+authorization, so a client needs no admission cookie. The key admits nothing
+else. It opens no website page or profile route, and a device token never
+authorizes the client API. A key reads its profile's settings, ratings and
+hidden films and never changes them.
+
+The profile's page lists its keys by name, with when each was made and last
+used. **Revoke** deletes a key at once, and the client's next request is
+refused. Deleting the profile revokes all its keys. Keep keys out of chats,
+URLs, source files and logs.
 
 Keep the API on the installation's private network. No public endpoint is
-required. Use HTTPS or a trusted encrypted transport when credentials cross a
-network. Disable client redirects so credentials cannot reach another host.
+required. Use HTTPS or a trusted encrypted transport when the key crosses a
+network. Disable client redirects so the key cannot reach another host.
 
 ## Requests
 

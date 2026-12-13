@@ -6,6 +6,8 @@ shapes were recorded reads 0 and holds the tables `profiles`, `corrections`,
 each profile's tailoring settings and welcome mark, the tables `ratings`,
 `hidden`, `runs` and `run_films`, whose rows go with their profile, and a
 note's mark that the film's tags are wrong; a shape-2 note may name no kind.
+Shape 3 adds `api_keys`, each profile's named keys for clients, kept only as
+digests, whose rows go with their profile.
 
 `prepare` creates a missing or empty file at the current shape and leaves a
 current file alone. It carries an older file to the current shape in one
@@ -28,7 +30,7 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
-SHAPE = 2
+SHAPE = 3
 
 # What a profile keeps of its own, from shape 2. A rating is 1 ("Hated it") to 5 ("Loved it!") with when and where it
 # was made, the outside service's own value for an imported one, and an optional short review. A hidden film's `until`
@@ -77,6 +79,17 @@ RECORDS = (
     PRIMARY KEY (run_id, tmdb)
 )""",
 )
+
+# A profile's API keys, from shape 3: a name its holder chose, the key's SHA-256 digest (never the key), when it was
+# made and when a client last used it. Revoking a key deletes its row.
+API_KEYS = """CREATE TABLE api_keys (
+    id INTEGER PRIMARY KEY,
+    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    key_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    last_used_at TEXT
+)"""
 
 TABLES = (
     """CREATE TABLE profiles (
@@ -127,6 +140,7 @@ TABLES = (
     created_at TEXT NOT NULL
 )""",
     *RECORDS,
+    API_KEYS,
 )
 
 # Where a "Not <genre> at all" note says its film belongs was kept only in the correction saved with it: the
@@ -173,6 +187,9 @@ FROM_SHAPE_1 = (
     " ruled_at FROM notes_shape_1",
     "DROP TABLE notes_shape_1",
 )
+
+# Shape 2 to shape 3: no profile has a key yet.
+FROM_SHAPE_2 = (API_KEYS,)
 
 
 class ShapeError(RuntimeError):
@@ -249,7 +266,7 @@ def _create(db: sqlite3.Connection) -> None:
 def _upgrade(db: sqlite3.Connection, start: int) -> None:
     """Every step from shape `start` to the current shape in one transaction, kept only when no profile, token or
     note is lost."""
-    steps = (FROM_SHAPE_0, FROM_SHAPE_1)[start:]  # read at call time, so a test can stand a step in
+    steps = (FROM_SHAPE_0, FROM_SHAPE_1, FROM_SHAPE_2)[start:]  # read at call time, so a test can stand a step in
     db.execute("BEGIN IMMEDIATE")
     try:
         if _shape(db) != start:  # another process upgraded it first
